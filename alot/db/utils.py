@@ -12,7 +12,6 @@ from email.errors import MessageError
 import tempfile
 import re
 import logging
-import mailcap
 import io
 import base64
 import quopri
@@ -23,8 +22,7 @@ from ..errors import GPGProblem
 from ..settings.const import settings
 from ..helper import string_sanitize
 from ..helper import string_decode
-from ..helper import parse_mailcap_nametemplate
-from ..helper import split_commandstring
+from ..helper import default_get_open_command
 
 charset.add_charset('utf-8', charset.QP, charset.QP, 'utf-8')
 
@@ -339,50 +337,20 @@ def render_part(part, field_key='copiousoutput'):
     """
     renders a non-multipart email part into displayable plaintext by piping its
     payload through an external script. The handler itself is determined by
-    the mailcap entry for this part's ctype.
+    the default_get_open_command.
     """
     ctype = part.get_content_type()
     raw_payload = remove_cte(part)
-    rendered_payload = None
-    # get mime handler
-    _, entry = settings.mailcap_find_match(ctype, key=field_key)
-    if entry is not None:
-        tempfile_name = None
-        stdin = None
-        handler_raw_commandstring = entry['view']
-        # in case the mailcap defined command contains no '%s',
-        # we pipe the files content to the handling command via stdin
-        if '%s' in handler_raw_commandstring:
-            # open tempfile, respect mailcaps nametemplate
-            nametemplate = entry.get('nametemplate', '%s')
-            prefix, suffix = parse_mailcap_nametemplate(nametemplate)
-            with tempfile.NamedTemporaryFile(
-                    delete=False, prefix=prefix, suffix=suffix) \
-                    as tmpfile:
-                tmpfile.write(raw_payload)
-                tempfile_name = tmpfile.name
-        else:
-            stdin = raw_payload
+    params = part.get_params(failobj=[])
 
-        # read parameter, create handler command
-        parms = tuple('='.join(p) for p in part.get_params(failobj=[]))
-
-        # create and call external command
-        cmd = mailcap.subst(entry['view'], ctype,
-                            filename=tempfile_name, plist=parms)
-        logging.debug('command: %s', cmd)
-        logging.debug('parms: %s', str(parms))
-        cmdlist = split_commandstring(cmd)
-        # call handler
-        stdout, _, _ = helper.call_cmd(cmdlist, stdin=stdin)
+    get_open_command = settings.get_hook('get_open_command', helper.default_get_open_command)
+    result = get_open_command(ctype, raw_payload, params)
+    if result:
+        afterwards, _, stdin, handler_cmdlist = result
+        stdout, _a, _b = helper.call_cmd(handler_cmdlist, stdin=stdin.read())
+        afterwards()
         if stdout:
-            rendered_payload = stdout
-
-        # remove tempfile
-        if tempfile_name:
-            os.unlink(tempfile_name)
-
-    return rendered_payload
+            return stdout
 
 
 def remove_cte(part, as_string=False):
@@ -431,12 +399,6 @@ def remove_cte(part, as_string=False):
     return bp
 
 
-MISSING_HTML_MSG = ("This message contains a text/html part that was not "
-                    "rendered due to a missing mailcap entry. "
-                    "Please refer to item 1 in our FAQ: "
-                    "https://alot.rtfd.io/en/latest/faq.html")
-
-
 def get_body_part(mail, mimetype=None):
     """Returns an EmailMessage.
 
@@ -476,9 +438,6 @@ def extract_body_part(body_part):
         displaystring = string_sanitize(rendered_payload)
     elif body_part.get_content_type() == 'text/plain':
         displaystring = string_sanitize(remove_cte(body_part, as_string=True))
-    else:
-        if body_part.get_content_type() == 'text/html':
-            displaystring = MISSING_HTML_MSG
     return displaystring
 
 

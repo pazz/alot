@@ -4,18 +4,7 @@ Frequently Asked Questions
 .. _faq_1:
 .. rubric:: 1. Help! I don't see `text/html` content!
 
-You need to set up a mailcap entry to declare an external renderer for `text/html`.
-Try `w3m <https://w3m.sourceforge.net/>`_ and put the following into your
-:file:`~/.mailcap`::
-
-   text/html;  w3m -dump -o document_charset=%{charset} '%s'; nametemplate=%s.html; copiousoutput
-
-On more recent versions of w3m, links can be parsed and appended with reference numbers::
-
-   text/html;  w3m -dump -o document_charset=%{charset} -o display_link_number=1 '%s'; nametemplate=%s.html; copiousoutput
-
-Most `text based browsers <https://en.wikipedia.org/wiki/Text-based_web_browser>`_ have
-a dump mode that can be used here.
+Install w3m, lynx, elinks or pandoc to convert text/html to plain text.
 
 .. _faq_2:
 .. rubric:: 2. Why reinvent the wheel? Why not extend an existing MUA to work nicely with notmuch?

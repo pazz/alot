@@ -4,7 +4,6 @@
 # For further details see the COPYING file
 import argparse
 import logging
-import mailcap
 import os
 import subprocess
 import tempfile
@@ -36,7 +35,7 @@ from ..db.envelope import Envelope
 from ..db.attachment import Attachment
 from ..db.errors import DatabaseROError
 from ..settings.const import settings
-from ..helper import parse_mailcap_nametemplate
+from ..helper import default_get_open_command
 from ..helper import split_commandstring
 from ..utils import argparse as cargparse
 from ..utils import ansi
@@ -944,7 +943,7 @@ class SaveAttachmentCommand(Command):
 
 class OpenAttachmentCommand(Command):
 
-    """displays an attachment according to mailcap"""
+    """displays an attachment according to get_open_command"""
     def __init__(self, attachment, **kwargs):
         """
         :param attachment: attachment to open
@@ -956,56 +955,22 @@ class OpenAttachmentCommand(Command):
     async def apply(self, ui):
         logging.info('open attachment')
         mimetype = self.attachment.get_content_type()
+        payload = self.attachment.read()
+        params = self.attachment.get_mime_representation().get_params()
 
-        # returns pair of preliminary command string and entry dict containing
-        # more info. We only use the dict and construct the command ourselves
-        _, entry = settings.mailcap_find_match(mimetype)
-        if entry:
-            afterwards = None  # callback, will rm tempfile if used
-            handler_stdin = None
-            tempfile_name = None
-            handler_raw_commandstring = entry['view']
-            # read parameter
-            part = self.attachment.get_mime_representation()
-            parms = tuple('='.join(p) for p in part.get_params())
+        def santitize_prefix_suffix(prefix, suffix):
+            fn_hook = settings.get_hook('sanitize_attachment_filename')
+            if fn_hook:
+                # get filename
+                filename = self.attachment.get_filename()
+                return fn_hook(filename, prefix, suffix)
 
-            # in case the mailcap defined command contains no '%s',
-            # we pipe the files content to the handling command via stdin
-            if '%s' in handler_raw_commandstring:
-                nametemplate = entry.get('nametemplate', '%s')
-                prefix, suffix = parse_mailcap_nametemplate(nametemplate)
+        get_open_command = settings.get_hook('get_open_command', helper.default_get_open_command)
 
-                fn_hook = settings.get_hook('sanitize_attachment_filename')
-                if fn_hook:
-                    # get filename
-                    filename = self.attachment.get_filename()
-                    prefix, suffix = fn_hook(filename, prefix, suffix)
-
-                with tempfile.NamedTemporaryFile(delete=False, prefix=prefix,
-                                                 suffix=suffix) as tmpfile:
-                    tempfile_name = tmpfile.name
-                    self.attachment.write(tmpfile)
-
-                def afterwards():
-                    os.unlink(tempfile_name)
-            else:
-                handler_stdin = BytesIO()
-                self.attachment.write(handler_stdin)
-
-            # create handler command list
-            handler_cmd = mailcap.subst(handler_raw_commandstring, mimetype,
-                                        filename=tempfile_name, plist=parms)
-
-            handler_cmdlist = split_commandstring(handler_cmd)
-
-            # 'needsterminal' makes handler overtake the terminal
-            # XXX: could this be repalced with "'needsterminal' not in entry"?
-            overtakes = entry.get('needsterminal') is None
-
-            await ui.apply_command(ExternalCommand(handler_cmdlist,
-                                                   stdin=handler_stdin,
-                                                   on_success=afterwards,
-                                                   thread=overtakes))
+        result = get_open_command(mimetype, payload, sanitize_prefix_suffix, params)
+        if result:
+            afterwards, overtakes, handler_stdin, handler_cmdlist = result
+            await ui.apply_command(ExternalCommand(handler_cmdlist, stdin=handler_stdin, on_success=afterwards, thread=overtakes))
         else:
             ui.notify('unknown mime type')
 

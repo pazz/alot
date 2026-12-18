@@ -222,3 +222,18 @@ Apart from command pre- and posthooks, the following hooks will be interpreted:
 
     :param ui: the main user interface
     :type ui: :class:`alot.ui.UI`
+
+.. py:function:: get_open_command(mimetype, payload, params, sanitize_prefix_suffix=None)
+
+    Get the open command for mimetype
+
+    :param mimetype: mime type (like text/html)
+    :type mimetype: str
+    :param payload: data which should be passed as an argument or temporary file
+    :type payload: str
+    :param params: params from message part
+    :type params: dict(str, str)
+    :param sanitize_prefix_suffix: callable which takes prefix and suffix and returns a tuple of prefix and suffix
+    :type callable
+    :returns: tuple of `afterwards`, `overtake`, `handler_stdin` and `handler_cmdlist`
+    :rtype: (callable, bool, file-like object, list)

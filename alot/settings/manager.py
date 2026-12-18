@@ -3,7 +3,6 @@
 # For further details see the COPYING file
 import importlib.util
 import logging
-import mailcap
 import os
 import re
 import email
@@ -28,7 +27,6 @@ class SettingsManager:
     """Organizes user settings"""
     def __init__(self):
         self.hooks = None
-        self._mailcaps = mailcap.getcaps()
         self.theme = None
         self._accounts = None
         self._accountmap = None
@@ -358,11 +356,11 @@ class SettingsManager:
 
         return {'normal': normal, 'focussed': focus, 'translated': translated}
 
-    def get_hook(self, key):
+    def get_hook(self, key, default=None):
         """return hook (`callable`) identified by `key`"""
         if self.hooks:
-            return getattr(self.hooks, key, None)
-        return None
+            return getattr(self.hooks, key, default)
+        return default
 
     def get_mapped_input_keysequences(self, mode='global', prefix=''):
         # get all bindings in this mode
@@ -487,13 +485,6 @@ class SettingsManager:
                 if a.abook and a.abook not in abooks:
                     abooks.append(a.abook)
         return abooks
-
-    def mailcap_find_match(self, *args, **kwargs):
-        """
-        Propagates :func:`mailcap.find_match` but caches the mailcap (first
-        argument)
-        """
-        return mailcap.findmatch(self._mailcaps, *args, **kwargs)
 
     def represent_datetime(self, d):
         """
