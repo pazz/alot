@@ -13,11 +13,13 @@ import shlex
 import subprocess
 import unicodedata
 import email
+import shutil
 from email.mime.audio import MIMEAudio
 from email.mime.base import MIMEBase
 from email.mime.image import MIMEImage
 from email.mime.text import MIMEText
 import asyncio
+import tempfile
 
 import urwid
 import magic
@@ -504,20 +506,6 @@ def humanize_size(size):
     return format_string % (size / factor)
 
 
-def parse_mailcap_nametemplate(tmplate='%s'):
-    """this returns a prefix and suffix to be used
-    in the tempfile module for a given mailcap nametemplate string"""
-    nt_list = tmplate.split('%s')
-    template_prefix = ''
-    template_suffix = ''
-    if len(nt_list) == 2:
-        template_suffix = nt_list[1]
-        template_prefix = nt_list[0]
-    else:
-        template_suffix = tmplate
-    return (template_prefix, template_suffix)
-
-
 def parse_mailto(mailto_str):
     """
     Interpret mailto-string
@@ -605,3 +593,34 @@ def get_notmuch_config_path():
     if profile:
         profile = '.' + profile
     return os.path.expanduser('~/.notmuch-config' + profile)
+
+
+def default_get_open_command(mimetype, payload, params, sanitize_prefix_suffix=None):
+    prefix = suffix = ""
+
+    if mimetype == "text/html":
+        suffix = ".html"
+
+    if sanitize_prefix_suffix is not None:
+        prefix, suffix = sanitize_prefix_suffix(prefix, suffix)
+
+    with tempfile.NamedTemporaryFile(delete=False, prefix=prefix, suffix=suffix) as tmpfile:
+        tmpfile.write(payload)
+        tempfile_name = tmpfile.name
+
+    def afterwards():
+        os.unlink(tempfile_name)
+
+    if mimetype == "text/html":
+        if shutil.which("w3m") is not None:
+            return (afterwards, False, None, ["w3m", "-dump", "-o", f"document_charset={params[charset]}", "-o", "display_link_number=1", tempfile_name])
+        elif shutil.which("lynx") is not None:
+            return (afterwards, False, None, ["lynx", f"-assume_charset={params[charset]}", "-dump", tempfile_name])
+        elif shutil.which("elinks") is not None:
+            return (afterwards, False, None, ["elinks", "-dump", f"-dump-charset={params[charset]}", "-default-mime-type", "text/html", tempfile_name])
+        elif shutil.which("pandoc") is not None:
+            return (afterwards, False, None, ["pandoc", "-f", "html", "-t", "markdown", tempfile_name])
+        else:
+            return None
+    else:
+        return None

@@ -22,9 +22,6 @@ There are four types of user settings:
 |                                    | or its default location          |                                             |
 |                                    | described in `notmuch-config(1)` |                                             |
 +------------------------------------+----------------------------------+---------------------------------------------+
-| mailcap -- defines shellcommands   | :file:`~/.mailcap`               | :meth:`SettingsManager.mailcap_find_match`  |
-| to handle mime types               | (:file:`/etc/mailcap`)           |                                             |
-+------------------------------------+----------------------------------+---------------------------------------------+
 
 
 Settings Manager

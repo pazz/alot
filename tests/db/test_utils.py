@@ -647,8 +647,6 @@ class TestGetBodyPart(unittest.TestCase):
     # Mock the handler to cat, so that no transformations of the html are made
     # making the result non-deterministic
     @mock.patch('alot.db.utils.settings.get', mock.Mock(return_value=False))
-    @mock.patch('alot.db.utils.settings.mailcap_find_match',
-                mock.Mock(return_value=(None, {'view': 'cat'})))
     def test_prefer_html_mixed(self):
         expected = 'text/html'
         mail = self._make_mixed_plain_html()
@@ -665,8 +663,6 @@ class TestGetBodyPart(unittest.TestCase):
         return mail
 
     @mock.patch('alot.db.utils.settings.get', mock.Mock(return_value=True))
-    @mock.patch('alot.db.utils.settings.mailcap_find_match',
-                mock.Mock(return_value=(None, {'view': 'cat'})))
     def test_prefer_plaintext_only(self):
         expected = 'text/html'
         mail = self._make_html_only()
@@ -677,8 +673,6 @@ class TestGetBodyPart(unittest.TestCase):
     # Mock the handler to cat, so that no transformations of the html are made
     # making the result non-deterministic
     @mock.patch('alot.db.utils.settings.get', mock.Mock(return_value=False))
-    @mock.patch('alot.db.utils.settings.mailcap_find_match',
-                mock.Mock(return_value=(None, {'view': 'cat'})))
     def test_prefer_html_only(self):
         expected = 'text/html'
         mail = self._make_html_only()
@@ -754,8 +748,6 @@ class TestExtractBodyPart(unittest.TestCase):
 
         self.assertEqual(actual, expected)
 
-    @mock.patch('alot.db.utils.settings.mailcap_find_match',
-                mock.Mock(return_value=(None, None)))
     def test_simple_utf8_file(self):
         mail = message_from_binary_file('utf8.eml')
         body_part = utils.get_body_part(mail)
@@ -764,55 +756,12 @@ class TestExtractBodyPart(unittest.TestCase):
 
         self.assertEqual(actual, expected)
 
-    @mock.patch('alot.db.utils.settings.mailcap_find_match',
-                mock.Mock(return_value=(None, None)))
     def test_simple_iso_8859_1_file(self):
         mail = message_from_binary_file('iso-8859-1.eml')
         body_part = utils.get_body_part(mail)
         actual = utils.extract_body_part(body_part)
         expected = "Liebe Grüße!\n"
 
-        self.assertEqual(actual, expected)
-
-    @mock.patch('alot.db.utils.settings.mailcap_find_match',
-                mock.Mock(return_value=(
-                    None, {'view': 'sed "s/!/?/"'})))
-    def test_utf8_plaintext_mailcap(self):
-        """
-        Handle unicode correctly in the presence of a text/plain mailcap entry.
-
-        https://github.com/pazz/alot/issues/1522
-        """
-        mail = message_from_binary_file('utf8.eml')
-        body_part = utils.get_body_part(mail)
-        actual = utils.extract_body_part(body_part)
-        expected = "Liebe Grüße?\n"
-
-        self.assertEqual(actual, expected)
-
-    @mock.patch('alot.db.utils.settings.get', mock.Mock(return_value=True))
-    @mock.patch('alot.db.utils.settings.mailcap_find_match',
-                mock.Mock(return_value=(
-                    None, {'view': 'sed "s/ is/ was/"'})))
-    def test_plaintext_mailcap(self):
-        expected = 'This was an email\n'
-        mail = EmailMessage()
-        set_basic_headers(mail)
-        mail.set_content('This is an email')
-        body_part = utils.get_body_part(mail)
-        actual = utils.extract_body_part(body_part)
-
-        self.assertEqual(actual, expected)
-
-    @mock.patch('alot.db.utils.settings.mailcap_find_match',
-                mock.Mock(return_value=(None, {'view': 'cat'})))
-    def test_plaintext_mailcap_wo_content_type(self):
-        with open('tests/static/mail/basic.eml') as fp:
-            mail = email.message_from_file(fp,
-                    _class=email.message.EmailMessage)
-        body_part = utils.get_body_part(mail)
-        actual = utils.extract_body_part(body_part)
-        expected = 'test body\n'
         self.assertEqual(actual, expected)
 
     def test_partial_quoted_printable_encoding(self):
